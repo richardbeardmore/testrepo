@@ -12,7 +12,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^6.0.1",
+    "@fontsource-variable/nunito": "^6.0.1",
+    "@fontsource/comic-neue": "^6.0.0",
     "express": "^5.3.0",
     "nodemailer": "^11.4.1"
   }

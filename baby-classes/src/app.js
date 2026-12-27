@@ -27,7 +27,9 @@ export function createApp({ db, siteName = 'Mybabytime', timeZone = 'Europe/Lond
     next();
   });
   app.use(express.static(file('../public')));
-  app.use('/fonts', express.static(file('../node_modules/@fontsource-variable/bricolage-grotesque/files')));
+  for (const font of ['@fontsource/comic-neue', '@fontsource-variable/nunito']) {
+    app.use('/fonts', express.static(file(`../node_modules/${font}/files`)));
+  }
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 
   app.use((req, res, next) => {

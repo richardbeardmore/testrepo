@@ -35,12 +35,14 @@ export function layout(ctx, title, body, { status } = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} – ${siteName}</title>
 <link rel="stylesheet" href="/styles.css">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><div class="wrap">
-  <a class="brand" href="/"><img src="/icon.svg" alt="" width="30" height="30">${siteName}</a>
+<header>
+${path === '/' && html`<div class="banner"><img src="/banner.webp" width="1320" height="417" alt="${siteName}: puppets and friends in a grassy meadow"></div>`}
+<div class="top ${path === '/' ? 'home' : ''}"><div class="wrap">
+  ${path !== '/' && html`<a class="brand" href="/"><img src="/logo.png" alt="" width="60" height="60">${siteName}</a>`}
   <nav aria-label="Main">
     ${link('/', 'Classes')}
     ${member
@@ -48,7 +50,7 @@ export function layout(ctx, title, body, { status } = {}) {
         <form method="post" action="/logout"><button class="linkish">Log out</button></form>`
       : html`${link('/login', 'Log in')}${link('/register', 'Join')}`}
   </nav>
-</div></header>
+</div></div></header>
 <main id="main" class="wrap">
   ${NOTICES[status] && html`<p class="notice" role="status">${NOTICES[status]}</p>`}
   ${body}
