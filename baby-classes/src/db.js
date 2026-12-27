@@ -1,0 +1,105 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS members (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT NOT NULL,
+  baby_name TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- starts_at is local wall-clock time (YYYY-MM-DDTHH:MM) in the site's time zone,
+-- so a weekly 10:00 class stays at 10:00 when the clocks change.
+CREATE TABLE IF NOT EXISTS classes (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  age_range TEXT NOT NULL DEFAULT '',
+  location TEXT NOT NULL,
+  price TEXT NOT NULL DEFAULT '',
+  starts_at TEXT NOT NULL,
+  duration_minutes INTEGER NOT NULL CHECK (duration_minutes > 0),
+  capacity INTEGER NOT NULL CHECK (capacity > 0),
+  cancelled INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS classes_starts_at ON classes (starts_at);
+CREATE TABLE IF NOT EXISTS bookings (
+  id INTEGER PRIMARY KEY,
+  class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (class_id, member_id)
+);
+CREATE INDEX IF NOT EXISTS bookings_member ON bookings (member_id);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+`;
+
+export function openDb(path) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+  return db;
+}
+
+/** Run fn holding the write lock, so checks and writes inside it can't be interleaved. */
+export function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+const CLASS_SELECT = `
+  SELECT c.*, (SELECT COUNT(*) FROM bookings b WHERE b.class_id = c.id) AS booked
+  FROM classes c`;
+
+export const getClass = (db, id) => db.prepare(`${CLASS_SELECT} WHERE c.id = ?`).get(id);
+
+export const upcomingClasses = (db, now, { includeCancelled = false } = {}) =>
+  db.prepare(`${CLASS_SELECT} WHERE c.starts_at > ? ${includeCancelled ? '' : 'AND c.cancelled = 0'}
+    ORDER BY c.starts_at, c.id`).all(now);
+
+export const pastClasses = (db, now) =>
+  db.prepare(`${CLASS_SELECT} WHERE c.starts_at <= ? ORDER BY c.starts_at DESC LIMIT 50`).all(now);
+
+export const memberClasses = (db, memberId, now) =>
+  db.prepare(`${CLASS_SELECT} JOIN bookings mine ON mine.class_id = c.id AND mine.member_id = ?
+    WHERE c.starts_at > ? ORDER BY c.starts_at, c.id`).all(memberId, now);
+
+export const attendees = (db, classId) =>
+  db.prepare(`SELECT m.id, m.name, m.email, m.phone, m.baby_name FROM bookings b
+    JOIN members m ON m.id = b.member_id WHERE b.class_id = ? ORDER BY m.name COLLATE NOCASE`).all(classId);
+
+/** Returns 'booked', 'already', 'full' or 'closed'. */
+export function book(db, classId, memberId, now) {
+  return transaction(db, () => {
+    const cls = getClass(db, classId);
+    if (!cls || cls.cancelled || cls.starts_at <= now) return 'closed';
+    if (db.prepare('SELECT 1 FROM bookings WHERE class_id = ? AND member_id = ?').get(classId, memberId)) {
+      return 'already';
+    }
+    if (cls.booked >= cls.capacity) return 'full';
+    db.prepare('INSERT INTO bookings (class_id, member_id) VALUES (?, ?)').run(classId, memberId);
+    return 'booked';
+  });
+}

@@ -1,0 +1,18 @@
+{
+  "name": "baby-classes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Members' booking site for baby classes",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.1",
+    "express": "^5.3.0"
+  }
+}
