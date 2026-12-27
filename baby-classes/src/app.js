@@ -2,13 +2,14 @@ import express from 'express';
 import { fileURLToPath } from 'node:url';
 import * as data from './db.js';
 import * as auth from './auth.js';
+import { cancelBooking, cancelClass } from './mail.js';
 import * as views from './views.js';
 import { addWeeks, isValidLocal, localNow } from './dates.js';
 
 const file = (path) => fileURLToPath(new URL(path, import.meta.url));
 const COOKIE = 'session';
 
-export function createApp({ db, siteName = 'Baby Classes', timeZone = 'Europe/London', secure = false }) {
+export function createApp({ db, siteName = 'Mybabytime', timeZone = 'Europe/London', secure = false, mailer = null }) {
   const app = express();
   const now = () => localNow(timeZone);
   const loginFailures = auth.failureLimiter();
@@ -86,7 +87,8 @@ export function createApp({ db, siteName = 'Baby Classes', timeZone = 'Europe/Lo
 
   app.post('/classes/:id/book', memberOnly, loadClass, (req, res) => {
     const { id } = req.cls;
-    const result = data.book(db, id, req.member.id, now());
+    const result = data.book(db, id, req.member.id, now(),
+      (cls) => mailer?.notify('booked', cls, req.member.id));
     if (result === 'booked' || result === 'already') return res.redirect(303, `/classes/${id}?status=${result}`);
     const error = result === 'full' ? 'Sorry, the last place has just gone.' : 'Booking for this class has closed.';
     res.status(409).page(req.cls.title, views.classPage(req.ctx, data.getClass(db, id), false, req.open, error));
@@ -94,7 +96,7 @@ export function createApp({ db, siteName = 'Baby Classes', timeZone = 'Europe/Lo
 
   app.post('/classes/:id/unbook', memberOnly, loadClass, (req, res) => {
     if (!req.open) return res.redirect(303, `/classes/${req.cls.id}`);
-    db.prepare('DELETE FROM bookings WHERE class_id = ? AND member_id = ?').run(req.cls.id, req.member.id);
+    cancelBooking(db, mailer, req.cls, req.member.id, 'unbooked');
     res.redirect(303, '/bookings?status=unbooked');
   });
 
@@ -228,13 +230,13 @@ export function createApp({ db, siteName = 'Baby Classes', timeZone = 'Europe/Lo
   });
 
   app.post('/admin/classes/:id/cancel', loadClass, openOnly, (req, res) => {
-    db.prepare('UPDATE classes SET cancelled = 1 WHERE id = ?').run(req.cls.id);
-    res.redirect(303, `/admin/classes/${req.cls.id}?status=cancelled`);
+    cancelClass(db, mailer, req.cls);
+    res.redirect(303, `/admin/classes/${req.cls.id}?status=${mailer ? 'cancelled-emailed' : 'cancelled'}`);
   });
 
   app.post('/admin/classes/:id/remove/:memberId', loadClass, openOnly, (req, res) => {
-    db.prepare('DELETE FROM bookings WHERE class_id = ? AND member_id = ?').run(req.cls.id, req.params.memberId);
-    res.redirect(303, `/admin/classes/${req.cls.id}?status=removed`);
+    cancelBooking(db, mailer, req.cls, req.params.memberId, 'removed');
+    res.redirect(303, `/admin/classes/${req.cls.id}?status=${mailer ? 'removed-emailed' : 'removed'}`);
   });
 
   const allMembers = () => db.prepare('SELECT * FROM members ORDER BY name COLLATE NOCASE').all();

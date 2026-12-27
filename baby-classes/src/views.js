@@ -17,9 +17,11 @@ const NOTICES = {
   unbooked: 'Your booking is cancelled and the place has been released.',
   saved: 'Your details are saved.',
   scheduled: 'Scheduled. Members can book now.',
-  updated: 'Class updated.',
+  updated: 'Class updated. If the time or place changed, please tell the people already booked.',
   cancelled: 'Class cancelled. Nobody is told automatically, so please contact the people on the list.',
-  removed: 'Booking removed and the place released.',
+  'cancelled-emailed': 'Class cancelled. Everyone booked is being emailed; the list below shows who has been told.',
+  removed: 'Booking removed and the place released. They aren’t told automatically, so please contact them.',
+  'removed-emailed': 'Booking removed and the place released. They’re being told by email.',
   password: 'Password changed. Log in with your new one.',
 };
 
@@ -188,6 +190,10 @@ export const classForm = (v, error, id) => html`<div class="narrow">
       <textarea id="description" name="description" rows="4" maxlength="2000">${v.description}</textarea></div>
     <button class="btn">${id ? 'Save changes' : 'Schedule class'}</button></form></div>`;
 
+const EMAIL_STATUS = {
+  sent: 'Emailed', pending: 'Sending', failed: html`<strong class="tag bad">Not delivered, please call</strong>`,
+};
+
 export const manageClass = (c, people, open) => html`
   <p class="back"><a href="/admin">All classes</a></p>
   <h1>${c.title}</h1><p class="when">${formatDay(c.starts_at)}, ${formatTime(c.starts_at)} to ${endTime(c)}</p>
@@ -195,9 +201,9 @@ export const manageClass = (c, people, open) => html`
   ${open && html`<div class="actions"><a class="btn quiet" href="/admin/classes/${c.id}/edit">Edit class</a>
     ${confirm(`/admin/classes/${c.id}/cancel`, 'Cancel this class', 'Yes, cancel the class')}</div>`}
   <h2>Who’s booked</h2>
-  ${people.length ? html`<div class="scroll"><table><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th></th></tr></thead>
+  ${people.length ? html`<div class="scroll"><table><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th>${c.cancelled ? 'Told' : ''}</th></tr></thead>
     <tbody>${people.map((p) => html`<tr><td>${p.name}</td><td>${p.baby_name}</td><td>${p.phone}</td><td>${p.email}</td>
-      <td>${open && confirm(`/admin/classes/${c.id}/remove/${p.id}`, 'Remove', `Remove ${p.name}`)}</td></tr>`)}</tbody></table></div>`
+      <td>${c.cancelled ? EMAIL_STATUS[p.cancel_email] ?? 'Not emailed' : ''}${open && confirm(`/admin/classes/${c.id}/remove/${p.id}`, 'Remove', `Remove ${p.name}`)}</td></tr>`)}</tbody></table></div>`
     : html`<p class="empty">No bookings yet.</p>`}`;
 
 export const members = (list, link) => html`<p class="back"><a href="/admin">Organise</a></p><h1>Members</h1>

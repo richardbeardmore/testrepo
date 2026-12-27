@@ -3,19 +3,24 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
 import { ensureAdmin } from '../src/auth.js';
+import { createMailer } from '../src/mail.js';
 import { addWeeks, isValidLocal } from '../src/dates.js';
 
 const PASSWORD = 'correct-horse';
-let db, server, base;
+let db, server, base, mailer, sent, sendError;
 
 beforeEach(async () => {
   db = openDb(':memory:');
   await ensureAdmin(db, 'admin@example.com', PASSWORD);
-  server = createApp({ db }).listen(0);
+  sent = [];
+  sendError = null;
+  const transport = { async sendMail(m) { if (sendError) throw sendError; sent.push(m); } };
+  mailer = createMailer({ db, transport, from: 'us@example.com', siteUrl: 'https://classes.example/' });
+  server = createApp({ db, mailer }).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://localhost:${server.address().port}`;
 });
-afterEach(() => { server.closeAllConnections(); server.close(); db.close(); });
+afterEach(async () => { await mailer.flush(); server.closeAllConnections(); server.close(); db.close(); });
 
 function browser() {
   let cookie = '';
@@ -136,4 +141,72 @@ test('date helpers', () => {
   assert.equal(isValidLocal('2099-02-30T10:00'), false);
   assert.equal(isValidLocal('2099-02-28T10:00'), true);
   assert.equal(addWeeks('2099-12-28T09:30', 1), '2100-01-04T09:30');
+});
+
+const mail = () => sent.map((m) => `${m.to.address} ${m.subject.split(':')[0]}`);
+// Wait for the current delivery run, then make sure nothing due was left behind.
+const settle = async () => { await mailer.flush(); await mailer.flush(); };
+
+test('booking and cancelling each send the member one email', async () => {
+  await (await admin()).go('/admin/classes', CLASS);
+  const ann = await member('ann');
+  await ann.go('/classes/1/book', {});
+  await ann.go('/classes/1/book', {}); // already booked: no second email
+  await settle();
+  assert.deepEqual(mail(), ['ann@example.com Booked']);
+  assert.match(sent[0].text, /Baby Yoga\nMonday 23 March, 10:00 to 10:45\nVillage Hall/);
+  assert.match(sent[0].text, /Mybabytime$/);
+  assert.match((await ann.go('/')).text, /<title>Classes – Mybabytime<\/title>/);
+  assert.match(sent[0].text, /https:\/\/classes\.example\/classes\/1\n/);
+  await ann.go('/classes/1/unbook', {});
+  await ann.go('/classes/1/unbook', {});
+  await settle();
+  assert.deepEqual(mail().slice(1), ['ann@example.com Booking cancelled']);
+});
+
+test('cancelling a class emails everyone still booked', async () => {
+  const boss = await admin();
+  await boss.go('/admin/classes', { ...CLASS, capacity: '3' });
+  for (const n of ['ann', 'bob', 'cat']) await (await member(n)).go('/classes/1/book', {});
+  await boss.go('/admin/classes/1/remove/2', {});
+  await settle();
+  sent.length = 0;
+  await boss.go('/admin/classes/1/cancel', {});
+  await boss.go('/admin/classes/1/cancel', {});
+  await settle();
+  assert.deepEqual(mail(), ['bob@example.com Class cancelled', 'cat@example.com Class cancelled']);
+  assert.match((await boss.go('/admin/classes/1')).text, /Emailed/);
+});
+
+test('a mail outage never blocks booking; emails are retried, then flagged', async () => {
+  const boss = await admin();
+  await boss.go('/admin/classes', CLASS);
+  const ann = await member('ann');
+  sendError = Object.assign(new Error('down'), { code: 'ECONNECTION' });
+  assert.equal((await ann.go('/classes/1/book', {})).status, 303);
+  await boss.go('/admin/classes/1/cancel', {});
+  await settle();
+  // The undelivered confirmation is superseded by the cancellation.
+  assert.deepEqual(db.prepare('SELECT kind, status FROM outbox').all().map((r) => ({ ...r })),
+    [{ kind: 'class_cancelled', status: 'pending' }]);
+  const makeDue = () => db.exec('UPDATE outbox SET next_attempt_at = 0');
+  for (let i = 0; i < 5; i++) { makeDue(); await settle(); }
+  assert.match((await boss.go('/admin/classes/1')).text, /Not delivered/);
+
+  db.exec("UPDATE outbox SET status = 'pending', attempts = 1, next_attempt_at = 0");
+  sendError = null;
+  await settle();
+  assert.deepEqual(mail(), ['ann@example.com Class cancelled']);
+});
+
+test('one member cannot trigger unlimited emails', async () => {
+  await (await admin()).go('/admin/classes', CLASS);
+  const ann = await member('ann');
+  for (let i = 0; i < 25; i++) {
+    await ann.go('/classes/1/book', {});
+    await settle();
+    await ann.go('/classes/1/unbook', {});
+    await settle();
+  }
+  assert.equal(sent.length, 40);
 });

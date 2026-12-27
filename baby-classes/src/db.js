@@ -46,6 +46,21 @@ CREATE TABLE IF NOT EXISTS password_resets (
   member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,
+  class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  recipient TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  next_attempt_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS outbox_due ON outbox (status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS outbox_member ON outbox (member_id, class_id);
 `;
 
 export function openDb(path) {
@@ -87,11 +102,14 @@ export const memberClasses = (db, memberId, now) =>
     WHERE c.starts_at > ? ORDER BY c.starts_at, c.id`).all(memberId, now);
 
 export const attendees = (db, classId) =>
-  db.prepare(`SELECT m.id, m.name, m.email, m.phone, m.baby_name FROM bookings b
+  db.prepare(`SELECT m.id, m.name, m.email, m.phone, m.baby_name,
+      (SELECT o.status FROM outbox o WHERE o.class_id = b.class_id AND o.member_id = m.id
+        AND o.kind = 'class_cancelled' ORDER BY o.id DESC LIMIT 1) AS cancel_email
+    FROM bookings b
     JOIN members m ON m.id = b.member_id WHERE b.class_id = ? ORDER BY m.name COLLATE NOCASE`).all(classId);
 
-/** Returns 'booked', 'already', 'full' or 'closed'. */
-export function book(db, classId, memberId, now) {
+/** Returns 'booked', 'already', 'full' or 'closed'. onBooked runs in the same transaction. */
+export function book(db, classId, memberId, now, onBooked) {
   return transaction(db, () => {
     const cls = getClass(db, classId);
     if (!cls || cls.cancelled || cls.starts_at <= now) return 'closed';
@@ -100,6 +118,7 @@ export function book(db, classId, memberId, now) {
     }
     if (cls.booked >= cls.capacity) return 'full';
     db.prepare('INSERT INTO bookings (class_id, member_id) VALUES (?, ?)').run(classId, memberId);
+    onBooked?.(cls);
     return 'booked';
   });
 }
