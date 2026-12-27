@@ -65,7 +65,7 @@ ${path === '/' && html`<div class="banner"><img src="/banner.webp" width="1320" 
 </main>
 <footer><div class="wrap">
   <p><a href="tel:${CONTACT.phoneLink}">${CONTACT.phone}</a><a href="mailto:${CONTACT.email}">${CONTACT.email}</a></p>
-  <p><a href="${CONTACT.facebook}">Facebook</a><a href="${CONTACT.instagram}">Instagram</a><a href="/cancellations">Cancellations and refunds</a><a href="/privacy">Privacy</a></p>
+  <p><a href="${CONTACT.facebook}">Facebook</a><a href="${CONTACT.instagram}">Instagram</a><a href="/cancellations">Payment and cancellations</a><a href="/privacy">Privacy</a></p>
 </div></footer>
 </body></html>`.toString();
 }
@@ -124,13 +124,13 @@ export const classPage = (ctx, c, isBooked, open, error) => html`
     <p class="when">${formatDay(c.starts_at)}, ${formatTime(c.starts_at)} to ${endTime(c)}</p>
     <dl><dt>Where</dt><dd>${c.location}</dd>
       ${c.age_range && html`<dt>Ages</dt><dd>${c.age_range}</dd>`}
-      ${c.price && html`<dt>Price</dt><dd>${c.price}</dd>`}</dl>
+      ${c.price && html`<dt>Price</dt><dd>${c.price}<br>Pay in class by card or cash</dd>`}</dl>
     ${c.description && html`<p class="desc">${c.description}</p>`}
     ${c.cancelled ? html`<p class="tag bad">Class cancelled</p>`
       : !open ? html`<p class="tag">Booking has closed</p>`
       : html`${places(c)}<div class="actions">${bookAction(ctx, c, isBooked)}
         ${isBooked && confirm(`/classes/${c.id}/unbook`, 'Can’t make it?', 'Cancel my booking')}</div>`}
-    <p class="aside"><a href="/cancellations">Cancellations and refunds</a></p>
+    <p class="aside"><a href="/cancellations">Payment and cancellations</a></p>
     ${ctx.member?.is_admin ? html`<p><a href="/admin/classes/${c.id}">Manage this class</a></p>` : ''}
   </article>`;
 
@@ -194,7 +194,7 @@ export const classForm = (v, error, id) => html`<div class="narrow">
     ${!id && field('weeks', 'Repeat weekly for', v, { type: 'number', required: true, min: 1, max: 26, hint: 'Number of weeks. Leave at 1 for a single class.' })}
     ${field('location', 'Location', v, { required: true, maxlength: 200 })}
     <div class="pair">${field('age_range', 'Ages (optional)', v, { maxlength: 60, placeholder: '0–6 months' })}
-    ${field('price', 'Price (optional)', v, { maxlength: 60, placeholder: '£8, pay on the day' })}</div>
+    ${field('price', 'Price (optional)', v, { maxlength: 60, placeholder: '£8' })}</div>
     <div class="field"><label for="description">Description (optional)</label>
       <textarea id="description" name="description" rows="4" maxlength="2000">${v.description}</textarea></div>
     <button class="btn">${id ? 'Save changes' : 'Schedule class'}</button></form></div>`;

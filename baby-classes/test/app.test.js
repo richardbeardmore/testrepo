@@ -148,7 +148,7 @@ const mail = () => sent.map((m) => `${m.to.address} ${m.subject.split(':')[0]}`)
 const settle = async () => { await mailer.flush(); await mailer.flush(); };
 
 test('booking and cancelling each send the member one email', async () => {
-  await (await admin()).go('/admin/classes', CLASS);
+  await (await admin()).go('/admin/classes', { ...CLASS, price: '£9' });
   const ann = await member('ann');
   await ann.go('/classes/1/book', {});
   await ann.go('/classes/1/book', {}); // already booked: no second email
@@ -157,6 +157,8 @@ test('booking and cancelling each send the member one email', async () => {
   assert.match(sent[0].text, /Baby Yoga\nMonday 23 March, 10:00 to 10:45\nVillage Hall/);
   assert.match(sent[0].text, /My Babytime$/);
   assert.match((await ann.go('/')).text, /<title>Baby classes in Cheshire – My Babytime<\/title>/);
+  assert.match(sent[0].text, /£9 - pay in class by card or cash/);
+  assert.match((await ann.go('/classes/1')).text, /Pay in class by card or cash/);
   assert.match(sent[0].text, /https:\/\/classes\.example\/classes\/1\n/);
   await ann.go('/classes/1/unbook', {});
   await ann.go('/classes/1/unbook', {});

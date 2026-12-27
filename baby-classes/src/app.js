@@ -90,7 +90,7 @@ export function createApp({ db, siteName = 'My Babytime', timeZone = 'Europe/Lon
     pages.classes(req.ctx, data.upcomingClasses(db, now()), bookedIds(req.member), data.dropins(db))));
   app.get('/parties', (req, res) => res.page('Parties', pages.parties()));
   app.get('/about-us', (req, res) => res.page('About us', pages.about()));
-  app.get('/cancellations', (req, res) => res.page('Cancellations and refunds', pages.cancellations()));
+  app.get('/cancellations', (req, res) => res.page('Payment and cancellations', pages.cancellations()));
   app.get('/privacy', (req, res) => res.page('Privacy', pages.privacy(siteName)));
 
   // Addresses from the old website, so existing links and search results still work.

@@ -47,7 +47,7 @@ function compose(kind, cls, siteName, siteUrl) {
     cls.title,
     `${formatDay(cls.starts_at)}, ${formatTime(cls.starts_at)} to ${endTime(cls)}`,
     cls.location,
-    ...(kind === 'booked' && cls.price ? [cls.price] : []),
+    ...(kind === 'booked' && cls.price ? [`${cls.price} - pay in class by card or cash`] : []),
     '', t.outro(siteUrl, cls), '', siteName,
   ];
   return { subject: t.subject(cls), body: lines.join('\n') };

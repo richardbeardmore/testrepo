@@ -33,7 +33,7 @@ export const home = (ctx, classes, bookedIds, sessions) => html`
 
 export const classes = (ctx, list, bookedIds, sessions) => html`
   <div class="intro"><h1>Classes</h1>
-    <p>Baby Massage, Baby Yoga, Fun and Sign and our special events have limited places, so please book in advance. <a href="#boogietime">Boogietime</a> is drop-in.</p>
+    <p>Baby Massage, Baby Yoga, Fun and Sign and our special events have limited places, so please book in advance and pay in class. <a href="#boogietime">Boogietime</a> is drop-in.</p>
     ${!ctx.member && html`<p><a class="btn" href="/register">Join to book</a> <span class="aside">Already a member? <a href="/login">Log in</a></span></p>`}</div>
   <h2 class="big">Classes to book</h2>
   ${list.length ? bookable(ctx, list, bookedIds)
@@ -67,16 +67,15 @@ export const about = () => html`<div class="intro"><h1>About My Babytime</h1>
     <p class="aside">*International Association of Infant Massage. Its mission is to promote nurturing touch and communication through training, education and research, so that parents, caregivers and children are loved, valued and respected throughout the community.</p>
   </article>`;
 
-export const cancellations = () => html`<div class="intro"><h1>Cancellations and refunds</h1></div>
+export const cancellations = () => html`<div class="intro"><h1>Payment and cancellations</h1></div>
   <article class="panel prose">
-    <p>We are a very accommodating company, and as parents ourselves we understand that situations beyond your control may arise in the early days. If you need to cancel or postpone, please call ${phone} or email ${email} for a friendly chat in confidence.</p>
-    <h2>Courses and special events</h2>
-    <p>Baby Massage, Baby Yoga, Fun and Sign and any special events require full payment at the time of booking. Refunds for courses are:</p>
-    <dl><dt>Three weeks’ notice</dt><dd>100% refund, minus £2 admin and card charges</dd><dt>Two weeks’ notice</dt><dd>50% refund</dd><dt>One week’s notice</dt><dd>25% refund</dd></dl>
+    <h2>Paying</h2>
+    <p>There’s nothing to pay when you book. Pay in class by card or cash.</p>
+    <h2>If you can’t make it</h2>
+    <p>Places are limited, so please cancel as early as you can to let another family have yours. You can cancel under <a href="/bookings">My bookings</a> any time before the class starts.</p>
+    <p>We are a very accommodating company, and as parents ourselves we understand that situations beyond your control may arise in the early days. If you’d like to talk it through, call ${phone} or email ${email} for a friendly chat in confidence.</p>
     <h2>Mini Memories</h2>
-    <p>With at least 24 hours’ notice we can release your space to be resold. Within 24 hours we are unable to refund your place, but you may pass it on to another parent. Free class and comeback vouchers can’t be used for these sessions.</p>
-    <h2>Boogietime at Ruby’s</h2>
-    <p>This session is booking only. To cancel with 24 hours’ notice, please contact the class leader. Within 24 hours there are no refunds, but you may offer your place to a friend as a gift.</p>
+    <p>These sessions must be booked in advance. Please give us at least 24 hours’ notice if you can’t come, so we can offer your space to someone else. Free class and comeback vouchers can’t be used for these sessions.</p>
     <p>Full terms and conditions are available on request.</p></article>`;
 
 export const privacy = (siteName) => html`<div class="intro"><h1>Privacy</h1><p>What ${siteName} keeps about you when you use this website, and why.</p></div>
@@ -106,7 +105,7 @@ export const forgotSent = () => html`<div class="narrow"><h1>Check your email</h
 export const deleteAccount = (error) => html`<div class="narrow"><p class="back"><a href="/account">My details</a></p>
   <h1>Delete my account</h1>${errorBox(error)}
   <form method="post" action="/account/delete" class="panel">
-    <p>This removes your details and all your bookings, and releases your places. It can’t be undone. It doesn’t arrange a refund, so please contact us first if you’ve paid for a class.</p>
+    <p>This removes your details and all your bookings, and releases your places. It can’t be undone.</p>
     ${field('password', 'Your password', {}, { type: 'password', required: true, autocomplete: 'current-password' })}
     <button class="btn danger">Delete my account</button></form></div>`;
 
