@@ -72,12 +72,12 @@ test('a member holds one place, and cancelling frees it', async () => {
 test('visitors must log in to book, and return to the class afterwards', async () => {
   await (await admin()).go('/admin/classes', CLASS);
   const v = browser();
-  assert.match((await v.go('/')).text, /Log in to book/);
+  assert.match((await v.go('/classes')).text, /Log in to book/);
   assert.equal((await v.go('/classes/1/book', {})).location, '/login');
   assert.equal(booked(), 0);
   const creds = { email: 'admin@example.com', password: PASSWORD };
   assert.equal((await v.go('/login', { ...creds, next: '/classes/1' })).location, '/classes/1');
-  assert.equal((await browser().go('/login', { ...creds, next: '//evil.example' })).location, '/');
+  assert.equal((await browser().go('/login', { ...creds, next: '//evil.example' })).location, '/classes');
 });
 
 test('members cannot use organiser pages', async () => {
@@ -95,7 +95,7 @@ test('past and cancelled classes cannot be booked', async () => {
   const ann = await member('ann');
   assert.equal((await ann.go('/classes/1/book', {})).status, 409);
   assert.equal((await ann.go('/classes/2/book', {})).status, 409);
-  assert.doesNotMatch((await ann.go('/')).text, /Baby Yoga/);
+  assert.doesNotMatch((await ann.go('/classes')).text, /li class="class[^]*Baby Yoga<\/a>/);
 });
 
 test('weekly repeats, and places cannot drop below bookings', async () => {
@@ -155,8 +155,8 @@ test('booking and cancelling each send the member one email', async () => {
   await settle();
   assert.deepEqual(mail(), ['ann@example.com Booked']);
   assert.match(sent[0].text, /Baby Yoga\nMonday 23 March, 10:00 to 10:45\nVillage Hall/);
-  assert.match(sent[0].text, /Mybabytime$/);
-  assert.match((await ann.go('/')).text, /<title>Classes – Mybabytime<\/title>/);
+  assert.match(sent[0].text, /My Babytime$/);
+  assert.match((await ann.go('/')).text, /<title>Baby classes in Cheshire – My Babytime<\/title>/);
   assert.match(sent[0].text, /https:\/\/classes\.example\/classes\/1\n/);
   await ann.go('/classes/1/unbook', {});
   await ann.go('/classes/1/unbook', {});
@@ -209,4 +209,68 @@ test('one member cannot trigger unlimited emails', async () => {
     await settle();
   }
   assert.equal(sent.length, 40);
+});
+
+test('moving a class emails people booked; other edits do not', async () => {
+  const boss = await admin();
+  await boss.go('/admin/classes', CLASS);
+  await (await member('ann')).go('/classes/1/book', {});
+  await settle();
+  assert.match((await boss.go('/admin/classes/1/edit', { ...CLASS, capacity: '5' })).location, /updated$/);
+  await settle();
+  assert.equal(sent.length, 1);
+  assert.match((await boss.go('/admin/classes/1/edit', { ...CLASS, time: '11:30' })).location, /updated-emailed/);
+  await settle();
+  assert.equal(mail()[1], 'ann@example.com Changed');
+  assert.match(sent[1].text, /11:30 to 12:15/);
+});
+
+test('members can reset their own password; strangers learn nothing', async () => {
+  await member('ann');
+  const known = await browser().go('/forgot', { email: 'Ann@example.com' });
+  const unknown = await browser().go('/forgot', { email: 'nobody@example.com' });
+  assert.equal(known.text, unknown.text);
+  assert.equal(sent.length, 1);
+  const path = sent[0].text.match(/https:\/\/classes\.example(\/reset\/[\w-]+)/)[1];
+  assert.equal((await browser().go(path, { password: 'a-brand-new-one' })).status, 303);
+  for (let i = 0; i < 5; i++) await browser().go('/forgot', { email: 'ann@example.com' });
+  assert.equal(sent.length, 3);
+});
+
+test('deleting an account needs the password and releases places', async () => {
+  await (await admin()).go('/admin/classes', CLASS);
+  const ann = await member('ann');
+  await ann.go('/classes/1/book', {});
+  assert.equal((await ann.go('/account/delete', { password: 'wrong' })).status, 401);
+  assert.equal(booked(), 1);
+  assert.equal((await ann.go('/account/delete', { password: PASSWORD })).status, 303);
+  assert.equal(booked(), 0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM members WHERE email LIKE 'ann%'").get().n, 0);
+  assert.equal((await (await admin()).go('/account/delete', { password: PASSWORD })).status, 403);
+});
+
+test('organisers can edit the drop-in timetable', async () => {
+  const boss = await admin();
+  const s = { day: '6', title: 'Saturday Special', starts: '10:00', ends: '10:45', location: 'Hall', price: '£8' };
+  assert.equal((await boss.go('/admin/timetable', { ...s, ends: '09:00' })).status, 400);
+  assert.equal((await boss.go('/admin/timetable', s)).status, 303);
+  const { id } = db.prepare("SELECT id FROM dropins WHERE title = 'Saturday Special'").get();
+  assert.match((await browser().go('/classes')).text, /Saturday Special/);
+  await boss.go(`/admin/timetable/${id}`, { ...s, note: 'No session on 5 April' });
+  assert.match((await browser().go('/')).text, /No session on 5 April/);
+  await boss.go(`/admin/timetable/${id}`, { ...s, hidden: '1' });
+  assert.doesNotMatch((await browser().go('/classes')).text, /Saturday Special/);
+  await boss.go(`/admin/timetable/${id}/delete`, {});
+  assert.equal((await boss.go(`/admin/timetable/${id}`)).status, 404);
+  assert.equal((await (await member('ann')).go('/admin/timetable', s)).status, 403);
+});
+
+test('information pages load and old web addresses redirect', async () => {
+  const v = browser();
+  for (const p of ['/', '/classes', '/parties', '/about-us', '/cancellations', '/privacy', '/forgot']) {
+    assert.equal((await v.go(p)).status, 200, p);
+  }
+  assert.equal((await v.go('/book-online')).location, '/classes');
+  assert.equal((await v.go('/service-page/monday-cranage-boogietime-baby')).location, '/classes');
+  assert.equal((await v.go('/service-page/boogietime-or-diddi-disco-parties')).location, '/parties');
 });

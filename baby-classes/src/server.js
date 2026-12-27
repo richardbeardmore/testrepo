@@ -29,5 +29,5 @@ const app = createApp({
 const port = Number(env.PORT) || 3000;
 app.listen(port, (err) => {
   if (err) throw err;
-  console.log(`Mybabytime is running at http://localhost:${port}`);
+  console.log(`My Babytime is running at http://localhost:${port}`);
 });

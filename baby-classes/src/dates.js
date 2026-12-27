@@ -1,5 +1,7 @@
 // Class times are "YYYY-MM-DDTHH:MM" wall-clock strings; they sort and compare as text.
 
+export const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 export function localNow(timeZone) {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',

@@ -18,17 +18,22 @@ const TEMPLATES = {
   unbooked: {
     subject: (c) => `Booking cancelled: ${c.title}, ${formatDay(c.starts_at)}`,
     intro: 'As you asked, your booking for this class is cancelled.',
-    outro: (url) => `See other classes:\n${url}`,
+    outro: (url) => `See other classes:\n${url}/classes`,
   },
   removed: {
     subject: (c) => `Booking cancelled: ${c.title}, ${formatDay(c.starts_at)}`,
     intro: 'The organiser has cancelled your booking for this class. The class itself is still going ahead.',
-    outro: (url) => `See other classes:\n${url}`,
+    outro: (url) => `See other classes:\n${url}/classes`,
+  },
+  changed: {
+    subject: (c) => `Changed: ${c.title}, ${formatDay(c.starts_at)}`,
+    intro: 'The time or place of a class you are booked on has changed. Your place is safe. The new details are:',
+    outro: (url, c) => `Can't make it? Please cancel so someone else can have the place:\n${url}/classes/${c.id}`,
   },
   class_cancelled: {
     subject: (c) => `Class cancelled: ${c.title}, ${formatDay(c.starts_at)}`,
     intro: 'Sorry, this class has been cancelled and will not be running.',
-    outro: (url) => `See other classes:\n${url}`,
+    outro: (url) => `See other classes:\n${url}/classes`,
   },
 };
 const MEMBER_TRIGGERED = ['booked', 'unbooked'];
@@ -56,7 +61,7 @@ export function smtpTransport(url) {
  * Emails are written to the outbox table, in the same transaction as the change
  * they describe, and delivered in the background with retries.
  */
-export function createMailer({ db, transport, from, siteName = 'Mybabytime', siteUrl }) {
+export function createMailer({ db, transport, from, siteName = 'My Babytime', siteUrl }) {
   siteUrl = siteUrl.replace(/\/+$/, '');
   let running = null;
   let timer;
@@ -94,6 +99,14 @@ export function createMailer({ db, transport, from, siteName = 'Mybabytime', sit
     db.prepare("DELETE FROM outbox WHERE status <> 'pending' AND created_at < ?").run(Date.now() - KEEP_MS);
   }
 
+  /** Email a password reset link. Not kept in the outbox, so the link is never stored. */
+  function sendReset(address, token) {
+    const text = ['Hello,', '', 'Use this link to choose a new password. It works once, for 24 hours:', `${siteUrl}/reset/${token}`,
+      '', 'If you didn\'t ask for this, you can ignore this email.', '', siteName].join('\n');
+    transport.sendMail({ from, to: { name: '', address }, subject: 'Choose a new password', text })
+      .catch((err) => console.error(`Password reset email failed: ${err.code ?? err.message}`));
+  }
+
   /** Deliver everything that is due. Only one delivery run happens at a time. */
   function flush() {
     running ??= deliverDue()
@@ -104,6 +117,7 @@ export function createMailer({ db, transport, from, siteName = 'Mybabytime', sit
 
   return {
     notify,
+    sendReset,
     flush,
     start() { flush(); timer = setInterval(flush, 30 * 1000); },
     stop() { clearInterval(timer); },

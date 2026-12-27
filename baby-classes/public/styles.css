@@ -119,3 +119,22 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
   .people td:first-child { font-weight: 700; }
   .people td:empty { display: none; }
 }
+
+h2.big { font-size: 1.9rem; margin-top: 44px; }
+.day > h3 { font-size: 1.45rem; margin: 28px 0 10px; }
+h4 { font: 700 1.35rem/1.3 'Comic Neue', 'Comic Sans MS', cursive; color: var(--berry); margin: 0; }
+.day p.act { margin: 0; }
+.more { margin-top: 8px; } .more summary { cursor: pointer; color: var(--berry); }
+.more p, .class .more p { margin: 8px 0 0; }
+.prose { max-width: 720px; } .prose h2:first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+select { width: 100%; font: inherit; color: inherit; background: #fff; padding: 10px 12px; border: 1.5px solid #8d7280; border-radius: 8px; }
+.check { display: flex; gap: 10px; align-items: center; } .check input[type=checkbox] { width: 22px; height: 22px; } .check label { margin: 0; }
+footer { background: var(--berry); padding: 28px 0; }
+footer p { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0 0 8px; } footer a { color: #fff; }
+footer :focus-visible { outline-color: var(--sun); }
+.top.home .wrap { justify-content: center; } .top.home nav { margin: 0; }
+.top .wrap { max-width: 1100px; }
+.top .brand { margin-right: auto; }
+.intro .btn, .head .btn { margin: 0 6px 8px 0; }
+@media (max-width: 960px) { .top .brand { flex-basis: 100%; } }

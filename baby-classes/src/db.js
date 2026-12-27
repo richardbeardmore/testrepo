@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { STARTING_TIMETABLE } from './content.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS members (
@@ -46,6 +47,21 @@ CREATE TABLE IF NOT EXISTS password_resets (
   member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
 );
+-- Weekly drop-in sessions: shown on the timetable, never booked. day is 1 (Monday) to 7.
+CREATE TABLE IF NOT EXISTS dropins (
+  id INTEGER PRIMARY KEY,
+  day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 7),
+  title TEXT NOT NULL,
+  doors TEXT NOT NULL DEFAULT '',
+  starts TEXT NOT NULL,
+  ends TEXT NOT NULL,
+  location TEXT NOT NULL,
+  age_range TEXT NOT NULL DEFAULT '',
+  price TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  hidden INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS outbox (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -68,8 +84,24 @@ export function openDb(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  transaction(db, () => {
+    if (db.prepare('PRAGMA user_version').get().user_version > 0) return;
+    for (const s of STARTING_TIMETABLE) saveDropin(db, { note: '', hidden: 0, ...s });
+    db.exec('PRAGMA user_version = 1');
+  });
   return db;
 }
+
+const DROPIN_FIELDS = ['day', 'title', 'doors', 'starts', 'ends', 'location', 'age_range', 'price', 'description', 'note', 'hidden'];
+
+export function saveDropin(db, session, id) {
+  const values = DROPIN_FIELDS.map((f) => session[f]);
+  if (id) db.prepare(`UPDATE dropins SET ${DROPIN_FIELDS.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`).run(...values, id);
+  else db.prepare(`INSERT INTO dropins (${DROPIN_FIELDS.join(', ')}) VALUES (${DROPIN_FIELDS.map(() => '?').join(', ')})`).run(...values);
+}
+
+export const dropins = (db, { includeHidden = false } = {}) =>
+  db.prepare(`SELECT * FROM dropins ${includeHidden ? '' : 'WHERE hidden = 0'} ORDER BY day, starts, id`).all();
 
 /** Run fn holding the write lock, so checks and writes inside it can't be interleaved. */
 export function transaction(db, fn) {

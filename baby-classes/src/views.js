@@ -1,3 +1,4 @@
+import { CONTACT } from './content.js';
 import { endTime, formatDay, formatTime } from './dates.js';
 
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -8,7 +9,7 @@ const render = (v) =>
   : v == null || v === false ? ''
   : String(v).replace(/[&<>"']/g, (c) => ESC[c]);
 /** Tagged template that escapes every interpolated value unless it is itself html``. */
-const html = (strings, ...values) =>
+export const html = (strings, ...values) =>
   new Safe(strings.reduce((out, s, i) => out + render(values[i - 1]) + s));
 
 const NOTICES = {
@@ -17,7 +18,11 @@ const NOTICES = {
   unbooked: 'Your booking is cancelled and the place has been released.',
   saved: 'Your details are saved.',
   scheduled: 'Scheduled. Members can book now.',
-  updated: 'Class updated. If the time or place changed, please tell the people already booked.',
+  updated: 'Class updated.',
+  'updated-tell': 'Class updated. The time or place changed, so please tell the people already booked.',
+  'updated-emailed': 'Class updated. Everyone booked is being emailed the new time and place.',
+  timetable: 'Timetable updated.',
+  deleted: 'Your account and bookings are deleted.',
   cancelled: 'Class cancelled. Nobody is told automatically, so please contact the people on the list.',
   'cancelled-emailed': 'Class cancelled. Everyone booked is being emailed; the list below shows who has been told.',
   removed: 'Booking removed and the place released. They aren’t told automatically, so please contact them.',
@@ -34,6 +39,7 @@ export function layout(ctx, title, body, { status } = {}) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} – ${siteName}</title>
+<meta name="description" content="Baby massage, baby yoga, signing and Boogietime music and movement classes in Cheshire, from birth onwards.">
 <link rel="stylesheet" href="/styles.css">
 <link rel="icon" href="/favicon.png" type="image/png">
 </head>
@@ -44,9 +50,11 @@ ${path === '/' && html`<div class="banner"><img src="/banner.webp" width="1320" 
 <div class="top ${path === '/' ? 'home' : ''}"><div class="wrap">
   ${path !== '/' && html`<a class="brand" href="/"><img src="/logo.png" alt="" width="60" height="60">${siteName}</a>`}
   <nav aria-label="Main">
-    ${link('/', 'Classes')}
+    ${link('/', 'Home')}${link('/classes', 'Classes')}${link('/parties', 'Parties')}${link('/about-us', 'About us')}
+  </nav>
+  <nav aria-label="Your account">
     ${member
-      ? html`${link('/bookings', 'My bookings')}${member.is_admin ? link('/admin', 'Organise') : ''}${link('/account', 'My details')}
+      ? html`${link('/bookings', 'My bookings')}${link('/account', 'My details')}${member.is_admin ? link('/admin', 'Organise') : ''}
         <form method="post" action="/logout"><button class="linkish">Log out</button></form>`
       : html`${link('/login', 'Log in')}${link('/register', 'Join')}`}
   </nav>
@@ -55,12 +63,16 @@ ${path === '/' && html`<div class="banner"><img src="/banner.webp" width="1320" 
   ${NOTICES[status] && html`<p class="notice" role="status">${NOTICES[status]}</p>`}
   ${body}
 </main>
+<footer><div class="wrap">
+  <p><a href="tel:${CONTACT.phoneLink}">${CONTACT.phone}</a><a href="mailto:${CONTACT.email}">${CONTACT.email}</a></p>
+  <p><a href="${CONTACT.facebook}">Facebook</a><a href="${CONTACT.instagram}">Instagram</a><a href="/cancellations">Cancellations and refunds</a><a href="/privacy">Privacy</a></p>
+</div></footer>
 </body></html>`.toString();
 }
 
-const errorBox = (error) => error && html`<p class="error" role="alert">${error}</p>`;
+export const errorBox = (error) => error && html`<p class="error" role="alert">${error}</p>`;
 
-function field(name, label, values, { hint, type = 'text', ...attrs } = {}) {
+export function field(name, label, values, { hint, type = 'text', ...attrs } = {}) {
   const extra = Object.entries(attrs).map(([k, v]) =>
     v === true ? html` ${k}` : v === false ? '' : html` ${k}="${v}"`);
   return html`<div class="field"><label for="${name}">${label}</label>
@@ -69,7 +81,7 @@ function field(name, label, values, { hint, type = 'text', ...attrs } = {}) {
       ${hint && html`aria-describedby="${name}-hint"`}${extra}></div>`;
 }
 
-const left = (c) => Math.max(0, c.capacity - c.booked);
+export const left = (c) => Math.max(0, c.capacity - c.booked);
 
 function places(c) {
   const n = left(c);
@@ -81,7 +93,7 @@ function places(c) {
 
 const meta = (c) => [c.location, c.age_range, c.price].filter(Boolean).join(' · ');
 
-function row(c, action, flag) {
+export function row(c, action, flag) {
   return html`<li class="class ${c.cancelled ? 'off' : ''}">
     <p class="time"><strong>${formatTime(c.starts_at)}</strong><span>to ${endTime(c)}</span></p>
     <div class="about"><h3><a href="/classes/${c.id}">${c.title}</a></h3><p>${meta(c)}</p>
@@ -89,13 +101,13 @@ function row(c, action, flag) {
     <div class="act">${flag}${action}</div></li>`;
 }
 
-function byDay(classes, toRow) {
+export function byDay(classes, toRow) {
   const days = Map.groupBy(classes, (c) => c.starts_at.slice(0, 10));
   return [...days.values()].map((list) => html`<section class="day">
     <h2>${formatDay(list[0].starts_at)}</h2><ul>${list.map(toRow)}</ul></section>`);
 }
 
-function bookAction(ctx, c, isBooked) {
+export function bookAction(ctx, c, isBooked) {
   if (isBooked) return html`<span class="tag good">You’re booked</span>`;
   if (left(c) === 0) return html`<span class="tag">Full</span>`;
   if (!ctx.member) return html`<a class="btn" href="/login?next=/classes/${c.id}">Log in to book</a>`;
@@ -105,16 +117,8 @@ function bookAction(ctx, c, isBooked) {
 const confirm = (action, ask, yes) => html`<details class="confirm"><summary>${ask}</summary>
   <form method="post" action="${action}"><button class="btn danger">${yes}</button></form></details>`;
 
-export const schedule = (ctx, classes, bookedIds) => html`
-  <div class="intro"><h1>Book a baby class</h1>
-  <p>Places on these classes are limited, so please book in advance. One place covers you and your baby.</p>
-  ${!ctx.member && html`<p><a class="btn" href="/register">Join to book</a> <span class="aside">Already a member? <a href="/login">Log in</a></span></p>`}</div>
-  ${classes.length
-    ? byDay(classes, (c) => row(c, bookAction(ctx, c, bookedIds.has(c.id))))
-    : html`<p class="empty">No classes are scheduled just now. New dates appear here as soon as they’re added.</p>`}`;
-
 export const classPage = (ctx, c, isBooked, open, error) => html`
-  <p class="back"><a href="/">All classes</a></p>
+  <p class="back"><a href="/classes">All classes</a></p>
   ${errorBox(error)}
   <article class="panel"><h1>${c.title}</h1>
     <p class="when">${formatDay(c.starts_at)}, ${formatTime(c.starts_at)} to ${endTime(c)}</p>
@@ -126,6 +130,7 @@ export const classPage = (ctx, c, isBooked, open, error) => html`
       : !open ? html`<p class="tag">Booking has closed</p>`
       : html`${places(c)}<div class="actions">${bookAction(ctx, c, isBooked)}
         ${isBooked && confirm(`/classes/${c.id}/unbook`, 'Can’t make it?', 'Cancel my booking')}</div>`}
+    <p class="aside"><a href="/cancellations">Cancellations and refunds</a></p>
     ${ctx.member?.is_admin ? html`<p><a href="/admin/classes/${c.id}">Manage this class</a></p>` : ''}
   </article>`;
 
@@ -133,7 +138,7 @@ export const myBookings = (ctx, classes) => html`<h1>My bookings</h1>
   ${classes.length
     ? byDay(classes, (c) => row(c, c.cancelled ? '' :
         confirm(`/classes/${c.id}/unbook`, 'Can’t make it?', 'Cancel my booking')))
-    : html`<p class="empty">You have no classes booked. <a href="/">See what’s coming up</a>.</p>`}`;
+    : html`<p class="empty">You have no classes booked. <a href="/classes">See what’s coming up</a>.</p>`}`;
 
 const PW = { type: 'password', required: true, minlength: 10, maxlength: 200, autocomplete: 'new-password', hint: 'At least 10 characters.' };
 const details = (v) => html`
@@ -147,6 +152,7 @@ export const register = (v, next, error) => html`<div class="narrow"><h1>Join</h
     ${details(v)}
     ${field('email', 'Email', v, { type: 'email', required: true, maxlength: 200, autocomplete: 'email' })}
     ${field('password', 'Choose a password', v, PW)}
+    <p class="hint">We use these details to run your bookings. See our <a href="/privacy">privacy notice</a>.</p>
     <button class="btn">Join</button></form>
   <p>Already a member? <a href="/login${next && `?next=${next}`}">Log in</a></p></div>`;
 
@@ -156,22 +162,23 @@ export const login = (v, next, error) => html`<div class="narrow"><h1>Log in</h1
     ${field('password', 'Password', v, { type: 'password', required: true, autocomplete: 'current-password' })}
     <button class="btn">Log in</button></form>
   <p>Not a member yet? <a href="/register${next && `?next=${next}`}">Join</a></p>
-  <p class="aside">Forgotten your password? Contact the organiser, who can send you a reset link.</p></div>`;
+  <p><a href="/forgot">Forgotten your password?</a></p></div>`;
 
 export const account = (member, v, error) => html`<div class="narrow"><h1>My details</h1>${errorBox(error)}
   <form method="post" action="/account" class="panel"><p>Logged in as ${member.email}</p>${details(v)}
-  <button class="btn">Save details</button></form></div>`;
+  <button class="btn">Save details</button></form>
+  ${!member.is_admin && html`<p><a href="/account/delete">Delete my account</a></p>`}</div>`;
 
 export const reset = (token, error) => html`<div class="narrow"><h1>Choose a new password</h1>${errorBox(error)}
   <form method="post" action="/reset/${token}" class="panel">${field('password', 'New password', {}, PW)}
   <button class="btn">Change password</button></form></div>`;
 
-export const message = (title, text) => html`<div class="narrow"><h1>${title}</h1><p>${text}</p><p><a href="/">See all classes</a></p></div>`;
+export const message = (title, text) => html`<div class="narrow"><h1>${title}</h1><p>${text}</p><p><a href="/classes">See all classes</a></p></div>`;
 
 const adminRow = (c) => row(c, html`<a class="btn quiet" href="/admin/classes/${c.id}">${c.booked} booked<span class="sr">: manage ${c.title}</span></a>`);
 
 export const admin = (upcoming, past) => html`<div class="head"><h1>Organise</h1>
-  <p><a class="btn" href="/admin/classes/new">Schedule a class</a> <a class="btn quiet" href="/admin/members">Members</a></p></div>
+  <p><a class="btn" href="/admin/classes/new">Schedule a class</a> <a class="btn quiet" href="/admin/timetable">Boogietime timetable</a> <a class="btn quiet" href="/admin/members">Members</a></p></div>
   ${upcoming.length ? byDay(upcoming, adminRow) : html`<p class="empty">Nothing scheduled yet. Add your first class and members can start booking.</p>`}
   ${past.length > 0 && html`<details class="past"><summary>Past classes</summary>${byDay(past, adminRow)}</details>`}`;
 
