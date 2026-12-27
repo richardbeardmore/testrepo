@@ -107,7 +107,7 @@ const confirm = (action, ask, yes) => html`<details class="confirm"><summary>${a
 
 export const schedule = (ctx, classes, bookedIds) => html`
   <div class="intro"><h1>Book a baby class</h1>
-  <p>Groups are kept small, so every class needs booking in advance. One place covers you and your baby.</p>
+  <p>Places on these classes are limited, so please book in advance. One place covers you and your baby.</p>
   ${!ctx.member && html`<p><a class="btn" href="/register">Join to book</a> <span class="aside">Already a member? <a href="/login">Log in</a></span></p>`}</div>
   ${classes.length
     ? byDay(classes, (c) => row(c, bookAction(ctx, c, bookedIds.has(c.id))))
@@ -203,13 +203,13 @@ export const manageClass = (c, people, open) => html`
   ${open && html`<div class="actions"><a class="btn quiet" href="/admin/classes/${c.id}/edit">Edit class</a>
     ${confirm(`/admin/classes/${c.id}/cancel`, 'Cancel this class', 'Yes, cancel the class')}</div>`}
   <h2>Who’s booked</h2>
-  ${people.length ? html`<div class="scroll"><table><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th>${c.cancelled ? 'Told' : ''}</th></tr></thead>
-    <tbody>${people.map((p) => html`<tr><td>${p.name}</td><td>${p.baby_name}</td><td>${p.phone}</td><td>${p.email}</td>
+  ${people.length ? html`<div class="scroll"><table class="people"><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th>${c.cancelled ? 'Told' : ''}</th></tr></thead>
+    <tbody>${people.map((p) => html`<tr><td>${p.name}</td><td>${p.baby_name}</td><td><a href="tel:${p.phone.replace(/[^+\d]/g, '')}">${p.phone}</a></td><td><a href="mailto:${p.email}">${p.email}</a></td>
       <td>${c.cancelled ? EMAIL_STATUS[p.cancel_email] ?? 'Not emailed' : ''}${open && confirm(`/admin/classes/${c.id}/remove/${p.id}`, 'Remove', `Remove ${p.name}`)}</td></tr>`)}</tbody></table></div>`
     : html`<p class="empty">No bookings yet.</p>`}`;
 
 export const members = (list, link) => html`<p class="back"><a href="/admin">Organise</a></p><h1>Members</h1>
   ${link && html`<div class="notice" role="status"><p>Send this link to ${link.name}. It works once, for 24 hours.</p><p><code>${link.url}</code></p></div>`}
-  <div class="scroll"><table><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th></th></tr></thead>
-  <tbody>${list.map((m) => html`<tr><td>${m.name}${m.is_admin ? ' (organiser)' : ''}</td><td>${m.baby_name}</td><td>${m.phone}</td><td>${m.email}</td>
+  <div class="scroll"><table class="people"><thead><tr><th>Name</th><th>Baby</th><th>Phone</th><th>Email</th><th></th></tr></thead>
+  <tbody>${list.map((m) => html`<tr><td>${m.name}${m.is_admin ? ' (organiser)' : ''}</td><td>${m.baby_name}</td><td><a href="tel:${m.phone.replace(/[^+\d]/g, '')}">${m.phone}</a></td><td><a href="mailto:${m.email}">${m.email}</a></td>
     <td><form method="post" action="/admin/members/${m.id}/reset"><button class="linkish">Create password reset link</button></form></td></tr>`)}</tbody></table></div>`;

@@ -109,3 +109,13 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 @media (min-width: 1321px) {
   .banner img { mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
 }
+/* On phones each person in a list becomes a stacked entry, so nothing is cut off. */
+@media (max-width: 600px) {
+  .people, .people tbody, .people tr, .people td { display: block; }
+  .people thead { display: none; }
+  .people tr { padding: 14px 16px; }
+  .people tbody tr:first-child { border-top: 0; }
+  .people td { padding: 3px 0; overflow-wrap: anywhere; }
+  .people td:first-child { font-weight: 700; }
+  .people td:empty { display: none; }
+}
